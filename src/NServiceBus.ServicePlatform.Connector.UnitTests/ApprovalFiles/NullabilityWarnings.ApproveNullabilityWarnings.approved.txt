@@ -1,0 +1,32 @@
+The following nullable warnings are present in NServiceBus.ServicePlatform.Connector.csproj.
+Changes that make this list longer should not be approved.
+-----
+
+src/NServiceBus.ServicePlatform.Connector/Json/JsonTimeSpanConverterFactory.cs
+  CS8604: Possible null reference argument for parameter 'input' in 'TimeSpan TimeSpan.ParseExact(string input, string format, IFormatProvider? formatProvider)'.
+
+src/NServiceBus.ServicePlatform.Connector/ServicePlatformAuditConfiguration.cs
+  CS8618: Non-nullable property 'AuditQueue' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+
+src/NServiceBus.ServicePlatform.Connector/ServicePlatformConnectionConfiguration.cs
+  CS8603: Possible null reference return.
+  CS8618: Non-nullable property 'CustomChecks' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+  CS8618: Non-nullable property 'ErrorQueue' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+  CS8618: Non-nullable property 'Heartbeats' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+  CS8618: Non-nullable property 'MessageAudit' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+  CS8618: Non-nullable property 'Metrics' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+  CS8618: Non-nullable property 'SagaAudit' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+
+src/NServiceBus.ServicePlatform.Connector/ServicePlatformCustomChecksConfiguration.cs
+  CS8618: Non-nullable property 'CustomChecksQueue' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+
+src/NServiceBus.ServicePlatform.Connector/ServicePlatformHeartbeatConfiguration.cs
+  CS8618: Non-nullable property 'HeartbeatsQueue' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+
+src/NServiceBus.ServicePlatform.Connector/ServicePlatformMetricsConfiguration.cs
+  CS8618: Non-nullable property 'InstanceId' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+  CS8618: Non-nullable property 'MetricsQueue' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+
+src/NServiceBus.ServicePlatform.Connector/ServicePlatformSagaAuditConfiguration.cs
+  CS8618: Non-nullable property 'CustomSagaEntitySerialization' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+  CS8618: Non-nullable property 'SagaAuditQueue' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
