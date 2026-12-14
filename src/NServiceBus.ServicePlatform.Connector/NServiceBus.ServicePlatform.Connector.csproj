@@ -5,6 +5,7 @@
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>..\NServiceBus.snk</AssemblyOriginatorKeyFile>
     <EnableTrimAnalzyer>true</EnableTrimAnalzyer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -13,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup Label="Public dependencies">
-    <PackageReference Include="NServiceBus" Version="10.2.9" />
+    <PackageReference Include="NServiceBus" Version="10.3.0-alpha.6" />
     <PackageReference Include="NServiceBus.CustomChecks" Version="6.0.1" />
     <PackageReference Include="NServiceBus.Heartbeat" Version="6.0.1" />
     <PackageReference Include="NServiceBus.Metrics" Version="6.0.1" />
