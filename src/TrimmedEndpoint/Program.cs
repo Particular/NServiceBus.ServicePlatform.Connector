@@ -37,7 +37,6 @@ configuration.AddMessageType<UnobtrusiveCommand>();
 configuration.Conventions().DefiningCommandsAs(type =>
     type == typeof(UnobtrusiveCommand) ||
     (type != typeof(ICommand) && typeof(ICommand).IsAssignableFrom(type)));
-configuration.EnableMetrics().SendMetricDataToServiceControl("particular.monitoring", TimeSpan.FromSeconds(1));
 configuration.EnableFeature<TrimmedScenarioFeature>();
 configuration.EnableInstallers();
 configuration.AddHandler<MyHandler>();
@@ -45,6 +44,40 @@ configuration.AddHandler<MyHandler>();
 configuration.RegisterMessageMutator(new ReplacesIncomingMessageInstance());
 configuration.RegisterMessageMutator(new ReplacesOutgoingMessage());
 configuration.AddSaga<OrderSaga>();
+
+// Use the platform connector
+var platformConnection = new ServicePlatformConnectionConfiguration
+{
+    ErrorQueue = "myErrorQueue",
+    Heartbeats = new ServicePlatformHeartbeatConfiguration
+    {
+        Enabled = true,
+        HeartbeatsQueue = "heartbeatsQueue"
+    },
+    CustomChecks = new ServicePlatformCustomChecksConfiguration
+    {
+        Enabled = true,
+        CustomChecksQueue = "customChecksQueue"
+    },
+    MessageAudit = new ServicePlatformMessageAuditConfiguration
+    {
+        Enabled = true,
+        AuditQueue = "myAuditQueue"
+    },
+    SagaAudit = new ServicePlatformSagaAuditConfiguration
+    {
+        Enabled = true,
+        SagaAuditQueue = "sagaAuditQueue"
+    },
+    Metrics = new ServicePlatformMetricsConfiguration
+    {
+        Enabled = true,
+        MetricsQueue = "metricsQueue",
+        Interval = TimeSpan.FromSeconds(60)
+    }
+};
+
+configuration.ConnectToServicePlatform(platformConnection);
 
 var endpoint = await Endpoint.Start(configuration);
 IMessageSession session = endpoint;

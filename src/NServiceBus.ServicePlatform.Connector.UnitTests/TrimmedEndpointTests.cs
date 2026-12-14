@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace NServiceBus.Metrics.Tests;
+namespace NServiceBus.ServicePlatform.Connector.UnitTests;
 
 using System;
 using System.Diagnostics;
