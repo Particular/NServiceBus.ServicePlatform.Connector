@@ -6,4 +6,5 @@
   </Folder>
   <Project Path="NServiceBus.ServicePlatform.Connector.UnitTests/NServiceBus.ServicePlatform.Connector.UnitTests.csproj" />
   <Project Path="NServiceBus.ServicePlatform.Connector/NServiceBus.ServicePlatform.Connector.csproj" />
+  <Project Path="TrimmedEndpoint/TrimmedEndpoint.csproj" />
 </Solution>

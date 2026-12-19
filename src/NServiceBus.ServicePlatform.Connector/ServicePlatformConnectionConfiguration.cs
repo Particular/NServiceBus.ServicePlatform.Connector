@@ -1,6 +1,7 @@
 ﻿namespace NServiceBus
 {
     using System.Text.Json;
+    using System.Text.Json.Serialization;
 
     /// <summary>
     /// Contains configuration options for connection to the Particular Service Platform.
@@ -56,12 +57,11 @@
         /// </summary>
         public static ServicePlatformConnectionConfiguration Parse(string jsonConfiguration)
         {
-            var options = new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            };
-            options.Converters.Add(new JsonTimeSpanConverterFactory());
-            return JsonSerializer.Deserialize<ServicePlatformConnectionConfiguration>(jsonConfiguration, options);
+            return JsonSerializer.Deserialize(jsonConfiguration, ServicePlatformConnectionConfigurationJsonContext.Default.ServicePlatformConnectionConfiguration);
         }
     }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true, Converters = [typeof(JsonTimeSpanConverterFactory)])]
+    [JsonSerializable(typeof(ServicePlatformConnectionConfiguration))]
+    partial class ServicePlatformConnectionConfigurationJsonContext : JsonSerializerContext;
 }
