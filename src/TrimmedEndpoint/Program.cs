@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NServiceBus.CustomChecks;
 using NServiceBus.Features;
 using NServiceBus.Installation;
 using NServiceBus.MessageMutator;
@@ -19,7 +20,8 @@ configuration.UseSerialization<SystemJsonSerializer>().Options(new JsonSerialize
 {
     TypeInfoResolver = TrimmedEndpointJsonContext.Default
 });
-var storageDirectory = Path.Combine(Path.GetTempPath(), "nservicebus-learning-trimmed");
+// Unique per run so the platform queue checks below cannot see messages from an earlier or concurrent run.
+var storageDirectory = Path.Combine(Path.GetTempPath(), "nservicebus-learning-trimmed", Guid.NewGuid().ToString("N"));
 configuration.UseTransport<LearningTransport>().StorageDirectory(storageDirectory);
 configuration.UsePersistence<LearningPersistence>();
 // The learning saga persister serializes saga data with System.Text.Json; provide source-generated metadata for AOT.
@@ -44,38 +46,26 @@ configuration.AddHandler<MyHandler>();
 configuration.RegisterMessageMutator(new ReplacesIncomingMessageInstance());
 configuration.RegisterMessageMutator(new ReplacesOutgoingMessage());
 configuration.AddSaga<OrderSaga>();
+configuration.AddHandler<FailingHandler>();
+configuration.AddCustomCheck<TrimmedScenarioCustomCheck>();
+configuration.Recoverability()
+    .Immediate(immediate => immediate.NumberOfRetries(0))
+    .Delayed(delayed => delayed.NumberOfRetries(0));
 
-// Use the platform connector
-var platformConnection = new ServicePlatformConnectionConfiguration
-{
-    ErrorQueue = "myErrorQueue",
-    Heartbeats = new ServicePlatformHeartbeatConfiguration
+// Parse exercises the connector's source-generated JSON metadata and TimeSpan converter.
+var platformConnection = ServicePlatformConnectionConfiguration.Parse("""
     {
-        Enabled = true,
-        HeartbeatsQueue = "heartbeatsQueue"
-    },
-    CustomChecks = new ServicePlatformCustomChecksConfiguration
-    {
-        Enabled = true,
-        CustomChecksQueue = "customChecksQueue"
-    },
-    MessageAudit = new ServicePlatformMessageAuditConfiguration
-    {
-        Enabled = true,
-        AuditQueue = "myAuditQueue"
-    },
-    SagaAudit = new ServicePlatformSagaAuditConfiguration
-    {
-        Enabled = true,
-        SagaAuditQueue = "sagaAuditQueue"
-    },
-    Metrics = new ServicePlatformMetricsConfiguration
-    {
-        Enabled = true,
-        MetricsQueue = "metricsQueue",
-        Interval = TimeSpan.FromSeconds(60)
+      "errorQueue": "myErrorQueue",
+      "heartbeats": { "enabled": true, "heartbeatsQueue": "heartbeatsQueue", "frequency": "00:00:01", "timeToLive": "00:00:30" },
+      "customChecks": { "enabled": true, "customChecksQueue": "customChecksQueue", "timeToLive": "00:00:30" },
+      "messageAudit": { "enabled": true, "auditQueue": "myAuditQueue" },
+      "sagaAudit": { "enabled": true, "sagaAuditQueue": "sagaAuditQueue" },
+      "metrics": { "enabled": true, "metricsQueue": "metricsQueue", "interval": "00:00:01" }
     }
-};
+    """);
+var connectionConfigurationParsed = platformConnection.Heartbeats.Frequency == TimeSpan.FromSeconds(1) &&
+                                    platformConnection.CustomChecks.TimeToLive == TimeSpan.FromSeconds(30) &&
+                                    platformConnection.Metrics.Interval == TimeSpan.FromSeconds(1);
 
 configuration.ConnectToServicePlatform(platformConnection);
 
@@ -114,7 +104,54 @@ catch (Exception ex)
     strictModeVerified = ContainsStrictModeMessage(ex);
 }
 
+// With retries disabled, the failure moves the message to the error queue configured by the connector.
+await session.SendLocal<FailingCommand>(new FailingCommand());
+
+// Each scenario expects a header value in the learning transport metadata of a message sent to the configured queue.
+(string Marker, string Queue, string ExpectedHeaderValue)[] platformScenarios =
+[
+    ("ERROR-QUEUE-SUCCESS", "myErrorQueue", "FailingCommand"),
+    ("HEARTBEAT-SUCCESS", "heartbeatsQueue", "ServiceControl.Plugin.Heartbeat.Messages."),
+    ("CUSTOM-CHECK-SUCCESS", "customChecksQueue", "ReportCustomCheckResult"),
+    ("MESSAGE-AUDIT-SUCCESS", "myAuditQueue", "MyCommand"),
+    ("SAGA-AUDIT-SUCCESS", "sagaAuditQueue", "SagaUpdatedMessage"),
+    ("METRICS-SUCCESS", "metricsQueue", "NServiceBus.Metric.Type")
+];
+await WaitFor(() => platformScenarios.All(scenario => QueueHasMessage(storageDirectory, scenario.Queue, scenario.ExpectedHeaderValue)));
+
 await endpoint.Stop();
+
+var connectorScenariosVerified = connectionConfigurationParsed;
+if (connectionConfigurationParsed)
+{
+    Console.WriteLine("CONNECTION-PARSE-SUCCESS");
+}
+else
+{
+    Console.Error.WriteLine("ServicePlatformConnectionConfiguration.Parse did not read the configured TimeSpan values.");
+}
+
+foreach (var (marker, queue, expectedHeaderValue) in platformScenarios)
+{
+    if (QueueHasMessage(storageDirectory, queue, expectedHeaderValue))
+    {
+        Console.WriteLine(marker);
+    }
+    else
+    {
+        Console.Error.WriteLine($"No message with '{expectedHeaderValue}' reached the '{queue}' queue configured by the connector.");
+        connectorScenariosVerified = false;
+    }
+}
+
+try
+{
+    Directory.Delete(storageDirectory, recursive: true);
+}
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+{
+    // best-effort cleanup
+}
 
 var startupDiagnosticsVerified = false;
 if (startupDiagnostics is not null)
@@ -165,6 +202,12 @@ if (!ReplacesIncomingMessageInstance.Replaced || !MyHandler.ReceivedReplacedInst
     return 6;
 }
 
+if (!connectorScenariosVerified)
+{
+    Console.Error.WriteLine("Not every Service Platform scenario configured by the connector was verified.");
+    return 7;
+}
+
 Console.WriteLine("TRIM-VALIDATION-SUCCESS");
 return 0;
 
@@ -173,6 +216,26 @@ static async Task WaitFor(Func<bool> condition, int iterations = 150)
     for (var i = 0; i < iterations && !condition(); i++)
     {
         await Task.Delay(100);
+    }
+}
+
+static bool QueueHasMessage(string storageDirectory, string queue, string expectedHeaderValue)
+{
+    var queueDirectory = Path.Combine(storageDirectory, queue);
+    return Directory.Exists(queueDirectory) && Directory.EnumerateFiles(queueDirectory, "*.metadata.txt")
+        .Any(metadataFile => ReadMetadata(metadataFile).Contains(expectedHeaderValue, StringComparison.Ordinal));
+}
+
+// The transport can still be writing a metadata file while it is polled.
+static string ReadMetadata(string metadataFile)
+{
+    try
+    {
+        return File.ReadAllText(metadataFile);
+    }
+    catch (IOException)
+    {
+        return string.Empty;
     }
 }
 
@@ -201,6 +264,18 @@ public class MyHandler : IHandleMessages<MyCommand>
         ReceivedReplacedInstance = message.SomeValue == "replaced";
         return Task.CompletedTask;
     }
+}
+
+[Handler]
+public class FailingHandler : IHandleMessages<FailingCommand>
+{
+    public Task Handle(FailingCommand message, IMessageHandlerContext context) =>
+        throw new InvalidOperationException("Expected failure to exercise the error queue.");
+}
+
+public sealed class TrimmedScenarioCustomCheck() : CustomCheck("TrimmedScenarioCheck", "TrimmedEndpoint")
+{
+    public override Task<CheckResult> PerformCheck(CancellationToken cancellationToken = default) => CheckResult.Pass;
 }
 
 public sealed class ReplacesIncomingMessageInstance : IMutateIncomingMessages
@@ -298,6 +373,8 @@ public class OutgoingCommand : ICommand
     public string SomeValue { get; set; } = string.Empty;
 }
 
+public class FailingCommand : ICommand;
+
 public class UnregisteredMessage : ICommand
 {
     public string SomeValue { get; set; } = string.Empty;
@@ -357,6 +434,7 @@ public sealed class TrimmedScenarioDiagnostics
 [JsonSerializable(typeof(StartOrderCommand))]
 [JsonSerializable(typeof(HandleOrderCommand))]
 [JsonSerializable(typeof(OrderTimeout))]
+[JsonSerializable(typeof(FailingCommand))]
 public partial class TrimmedEndpointJsonContext : JsonSerializerContext
 {
 }

@@ -41,6 +41,7 @@ public class TrimmedEndpointTests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(runResult.ExitCode, Is.Zero, $"Trimmed endpoint failed:{Environment.NewLine}{runResult.Output}");
+                AssertConnectorScenarioMarkers(runResult.Output);
                 Assert.That(runResult.Output, Does.Contain("TRIM-VALIDATION-SUCCESS"));
             }
         }
@@ -99,6 +100,7 @@ public class TrimmedEndpointTests
             using (Assert.EnterMultipleScope())
             {
                 Assert.That(runResult.ExitCode, Is.Zero, $"NativeAOT endpoint failed:{Environment.NewLine}{runResult.Output}");
+                AssertConnectorScenarioMarkers(runResult.Output);
                 Assert.That(runResult.Output, Does.Contain("TRIM-VALIDATION-SUCCESS"));
             }
         }
@@ -113,6 +115,17 @@ public class TrimmedEndpointTests
                 // best-effort cleanup
             }
         }
+    }
+
+    static void AssertConnectorScenarioMarkers(string output)
+    {
+        Assert.That(output, Does.Contain("CONNECTION-PARSE-SUCCESS"));
+        Assert.That(output, Does.Contain("ERROR-QUEUE-SUCCESS"));
+        Assert.That(output, Does.Contain("HEARTBEAT-SUCCESS"));
+        Assert.That(output, Does.Contain("CUSTOM-CHECK-SUCCESS"));
+        Assert.That(output, Does.Contain("MESSAGE-AUDIT-SUCCESS"));
+        Assert.That(output, Does.Contain("SAGA-AUDIT-SUCCESS"));
+        Assert.That(output, Does.Contain("METRICS-SUCCESS"));
     }
 
     static string? RuntimeIdentifierForCurrentPlatform()
