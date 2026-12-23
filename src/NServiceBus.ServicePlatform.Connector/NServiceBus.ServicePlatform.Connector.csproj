@@ -6,7 +6,6 @@
     <AssemblyOriginatorKeyFile>..\NServiceBus.snk</AssemblyOriginatorKeyFile>
     <EnableTrimAnalzyer>true</EnableTrimAnalzyer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
-    <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <PropertyGroup>
